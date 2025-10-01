@@ -1,0 +1,273 @@
+---
+title: "p8105_hw2_cl4775"
+author: "Rachel Lu"
+date: "2025-10-01"
+output: github_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r} 
+# load libraries 
+library(tidyverse) 
+library(readxl)    
+library(janitor)   
+library(lubridate)
+```
+
+```{r}
+# load datasets
+## FiveThirtyEight datasets
+cpi <- read_csv("data/fivethirtyeight_dataset/cpi.csv")
+gdp <- read_csv("data/fivethirtyeight_dataset/gdp.csv")
+pols <- read_csv("data/fivethirtyeight_dataset/pols-month.csv")
+recessions <- read_csv("data/fivethirtyeight_dataset/recessions.csv")
+snp <- read_csv("data/fivethirtyeight_dataset/snp.csv")
+unemployment <- read_csv("data/fivethirtyeight_dataset/unemployment.csv")
+
+## Trash Wheel data 
+trash_data_file <- "data/Trash_Wheel_Data.xlsx"
+mr <- read_excel(trash_data_file, sheet = "Mr. Trash Wheel")
+prof <- read_excel(trash_data_file, sheet = "Professor Trash Wheel")
+gwynns <- read_excel(trash_data_file, sheet = "Gwynns Falls Trash Wheel")
+
+# Zillow data
+zip_codes <- read_csv("data/zillow_data/Zip_Codes.csv")
+zori <- read_csv("data/zillow_data/Zip_zori_uc_sfrcondomfr_sm_month_NYC.csv")
+```
+
+# Problem 1
+
+## clean pols-month data
+```{r}
+pols_clean <- pols %>%
+  separate(mon, into = c("year", "month", "day"), convert = TRUE) %>%
+  mutate(
+    month = month.name[month],  # convert numeric month to month name
+    president = if_else(prez_gop == 1, "gop", "dem")
+  ) %>%
+  select(-day, -prez_gop, -prez_dem)
+
+# check work
+head(pols_clean)
+summary(pols_clean)
+```
+
+## clean snp data
+```{r}
+snp_clean <- snp %>%
+  separate(date, into = c("month", "day", "year"), convert = TRUE) %>%
+  mutate(
+    month = month.name[month]  # convert numeric month to month name
+  ) %>%
+  select(year, month, close) %>%
+  arrange(year, month)
+
+# check work
+head(snp_clean)
+summary(snp_clean)
+```
+## clean unemployment data
+```{r}
+unemployment_clean <- unemployment %>%
+  pivot_longer(
+    cols = Jan:Dec,
+    names_to = "month",
+    values_to = "unemployment"
+  ) %>%
+  mutate(
+    month = month.name[match(month, month.abb)],  # Jan → January, Feb → February, etc.
+    year = Year  # rename to match pols_clean and snp_clean
+  ) %>%
+  select(year, month, unemployment)
+
+# check work
+head(unemployment_clean)
+summary(unemployment_clean)
+```
+
+## Merge 3 datasets together
+```{r}
+merged_data <- pols_clean %>%
+  left_join(snp_clean, by = c("year", "month")) %>%
+  left_join(unemployment_clean, by = c("year", "month"))
+
+# check work
+dim(merged_data)      # number of rows and columns
+head(merged_data)     # first few rows
+summary(merged_data)  # overview of variables
+
+```
+
+The `pols-month.csv` dataset contains monthly counts of national politicians by party, including indicators for whether the president was Republican or Democrat. The `snp.csv` dataset contains the monthly closing values of the S&P stock index, representing overall stock market performance. The `unemployment.csv` dataset contains monthly unemployment percentages by year.
+
+After cleaning and merging these three datasets by `year` and `month`, we were able to obtain a tidy dataset with `r nrow(merged_data)` observations and `r ncol(merged_data)` variables. The dataset spans from `r min(merged_data$year)` to `r max(merged_data$year)`. 
+
+Key variables of the final dataset include:
+- `president`: the party of the sitting president (`gop` or `dem`)  
+
+- `gov_gop`, `sen_gop`, `rep_gop`: counts of Republican governors, senators, and representatives  
+
+- `gov_dem`, `sen_dem`, `rep_dem`: counts of Democratic governors, senators, and representatives  
+
+- `close`: the closing value of the S&P index  
+
+- `unemployment`: the monthly unemployment percentage
+
+This merged dataset allows analysis of relationships among political composition, stock market performance, and unemployment over time.
+
+# Question 2
+
+## clean Mr.Trash Wheel data
+```{r}
+mr_clean <- mr %>%
+  clean_names() %>%            # clean column names
+  drop_na(dumpster) %>%        # remove rows without dumpster data
+  mutate(
+    sports_balls = as.integer(round(sports_balls)),  # round sports balls
+    wheel = "Mr. Trash Wheel"                        # identify the wheel
+  )
+
+# check work
+head(mr_clean)
+summary(mr_clean)
+```
+
+## clean Professor Trash Wheel data
+```{r}
+prof_clean <- prof %>%
+  clean_names() %>%
+  drop_na(dumpster) %>%
+  mutate(wheel = "Professor Trash Wheel")
+
+# check work 
+head(prof_clean)
+str(prof_clean)
+summary(prof_clean)
+unique(prof_clean$wheel)
+```
+
+## clean Gwynnda data
+```{r}
+gwynns_clean <- gwynns %>%
+  clean_names() %>%
+  drop_na(dumpster) %>%
+  mutate(wheel = "Gwynnda")
+
+# check work
+head(gwynns_clean)
+str(gwynns_clean)
+summary(gwynns_clean)
+unique(gwynns_clean$wheel)
+```
+
+## Combine all 3 datasets
+```{r}
+mr_clean <- mr_clean %>%
+  mutate(year = as.integer(year))
+
+prof_clean <- prof_clean %>%
+  mutate(year = as.integer(year))
+
+gwynns_clean <- gwynns_clean %>%
+  mutate(year = as.integer(year))
+
+trash_all <- bind_rows(mr_clean, prof_clean, gwynns_clean)
+
+# check work
+nrow(trash_all)       # total number of dumpsters
+unique(trash_all$wheel)  # should show all 3 wheels
+```
+
+## Calculations
+### Total weight collected by Professor Trash Wheel
+```{r}
+sum(filter(trash_all, wheel == "Professor Trash Wheel")$weight_tons, na.rm = TRUE)
+```
+
+### Cigarette butts collected by Gwynnda in June 2022
+```{r}
+library(lubridate)
+
+sum(
+  filter(trash_all, wheel == "Gwynnda",
+         year(date) == 2022, month(date) == 6)$cigarette_butts,
+  na.rm = TRUE
+)
+```
+
+The combined Trash Wheel dataset contains `r nrow(trash_all)` observations, each corresponding to a dumpster collected by one of the three Trash Wheels: Mr. Trash Wheel, Professor Trash Wheel, and Gwynnda. Key variables include `date` of collection, `weight_tons` of trash, and counts of specific items such as `plastic_bottles`, `cigarette_butts`, and `sports_balls`.  
+
+Professor Trash Wheel collected a total of 282.26 tons of trash.  
+Gwynnda collected 18120 cigarette butts in June 2022 alone.
+
+# Question 3
+
+## Data Management
+### load data
+```{r}
+zip_codes_clean <- read_csv("data/zillow_data/Zip_Codes.csv") %>%
+  clean_names() %>%   # clean column names
+  rename(zip = zip_code)  # make ZIP code column name consistent
+
+zori_clean <- read_csv("data/zillow_data/Zip_zori_uc_sfrcondomfr_sm_month_NYC.csv") %>%
+  clean_names()
+
+zori_clean <- zori_clean %>% filter(region_type == "zip")
+```
+
+### Make ZORI long format
+```{r}
+zori_long <- zori_clean %>%
+  pivot_longer(
+    cols = starts_with("x"),       # month columns all start with 'x'
+    names_to = "date",
+    values_to = "rent"
+  ) %>%
+  mutate(
+    date = gsub("x", "", date),    # remove x prefix
+    date = ymd(date),              # convert to Date
+    zip = region_id                # create a zip column
+  )
+```
+
+### merge Zip Code info
+```{r}
+zillow_final <- zori_long %>%
+  left_join(zip_codes_clean %>% select(zip, borough = county, neighborhood), 
+            by = "zip")
+```
+
+### check the tidy dataset completeness 
+```{r}
+dim(zillow_final)       # there're 17284 total rows
+length(unique(zillow_final$zip))  # there're 149 unique ZIPs
+length(unique(zillow_final$neighborhood))  # there's 1 unique neighborhood
+
+head(zillow_final)
+```
+
+## Analysis 
+### ZIPs in zip_codes_clean but not in ZORI data
+```{r}
+missing_zips <- setdiff(zip_codes_clean$zip, zori_clean$region_id)
+missing_zips
+```
+The reason for missing zipcodes might be that they are very small areas, or the data isn't available from Zillow. 
+
+### Compare rents Jan 2020 to Jan 2021
+```{r}
+rent_compare <- zillow_final %>%
+  filter(date %in% c(ymd("2020-01-31"), ymd("2021-01-31"))) %>%
+  select(zip, borough, neighborhood, date, rent) %>%
+  pivot_wider(names_from = date, values_from = rent, names_prefix = "rent_") %>%
+  mutate(drop = `rent_2021-01-31` - `rent_2020-01-31`) %>%  # use backticks
+  arrange(drop) %>%
+  slice_head(n = 10)  # top 10 ZIPs with largest drop
+
+rent_compare
+```
+ZIP codes with the top 10 decrease in rent price are shown. The highest drop is 912.5966, while other high values include numbers in the 700s and 600s. These are significant numbers especially considering how big of a percentage they are of the absolute value of rent prices. 
+
