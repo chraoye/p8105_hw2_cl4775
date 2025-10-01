@@ -271,3 +271,4 @@ rent_compare
 ```
 ZIP codes with the top 10 decrease in rent price are shown. The highest drop is 912.5966, while other high values include numbers in the 700s and 600s. These are significant numbers especially considering how big of a percentage they are of the absolute value of rent prices. 
 
+
