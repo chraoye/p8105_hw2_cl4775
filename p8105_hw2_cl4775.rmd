@@ -229,7 +229,7 @@ zori_long <- zori_clean %>%
   mutate(
     date = gsub("x", "", date),    # remove x prefix
     date = ymd(date),              # convert to Date
-    zip = region_id                # create a zip column
+    zip = region_name                # create a zip column
   )
 ```
 
@@ -252,7 +252,7 @@ head(zillow_final)
 ## Analysis 
 ### ZIPs in zip_codes_clean but not in ZORI data
 ```{r}
-missing_zips <- setdiff(zip_codes_clean$zip, zori_clean$region_id)
+missing_zips <- setdiff(zip_codes_clean$zip, zori_clean$region_name)
 missing_zips
 ```
 The reason for missing zipcodes might be that they are very small areas, or the data isn't available from Zillow. 
@@ -270,5 +270,6 @@ rent_compare <- zillow_final %>%
 rent_compare
 ```
 ZIP codes with the top 10 decrease in rent price are shown. The highest drop is 912.5966, while other high values include numbers in the 700s and 600s. These are significant numbers especially considering how big of a percentage they are of the absolute value of rent prices. 
+
 
 
